@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>전보바로 가산점 점검</title>
+<meta name="claude:search" content="초등교사 전보내신서 가산점 점검 웹앱. 넣은 점수를 그대로 입력하면 중복 적용, 상한 초과, 인정 기간을 판정해 인정 점수와 고칠 내용을 보여 준다. 학년도별 표, 빨간 표시, 엑셀 저장.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<style>
+/* 빨간펜 검토지: 위에 판정, 왼쪽에 학년도 표, 오른쪽에 고칠 것 */
+:root{--paper:#f3f5f9;--card:#fff;--ink:#17213a;--sub:#5b6781;--line:#dbe0ec;--accent:#2a48c9;--accent-soft:#e8ecfd;--red:#cf2738;--red-soft:#fdeaec;--amber:#9a5b00;--amber-soft:#fff1d6;--green:#0f7355;--green-soft:#e1f4ec;--font:"Pretendard","맑은 고딕","Malgun Gothic",sans-serif;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#10141f;--card:#191f2e;--ink:#e8ecf6;--sub:#9aa5bd;--line:#2e374c;--accent:#7f97ff;--accent-soft:#232c52;--red:#ff7a85;--red-soft:#3d1f27;--amber:#f0b45a;--amber-soft:#382b14;--green:#5fd0a8;--green-soft:#16332a;color-scheme:dark}}
+:root[data-theme="dark"]{--paper:#10141f;--card:#191f2e;--ink:#e8ecf6;--sub:#9aa5bd;--line:#2e374c;--accent:#7f97ff;--accent-soft:#232c52;--red:#ff7a85;--red-soft:#3d1f27;--amber:#f0b45a;--amber-soft:#382b14;--green:#5fd0a8;--green-soft:#16332a;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 var(--font);font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}button{cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px}
+button:hover{border-color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<style>
+.top{max-width:1240px;margin:auto;padding:18px 16px 8px;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;justify-content:space-between}
+.top h1{margin:0;font-size:26px;letter-spacing:-.02em}.top h1 em{font-style:normal;color:var(--red)}.top p{margin:2px 0 0;color:var(--sub)}
+.top .btns{display:flex;gap:6px}
+.sample{max-width:1208px;margin:0 auto 8px;padding:8px 14px;background:var(--amber-soft);color:var(--amber);border-radius:8px;font-size:13px;font-weight:600}
+</style>
+<header class="top"><div><h1>전보<em>바로</em></h1><p>전보 가산점 점검기 · 나이스에 넣은 그대로 입력하세요. 중복·상한 초과·기간 오류를 찾아 드립니다.</p></div>
+<div class="btns"><button type="button" id="btnSample">예시 보기</button><button type="button" id="btnNew">새로 입력</button></div></header>
+<div class="sample" id="sampleNote" hidden>지금 보이는 것은 가상의 예시입니다. ‘새로 입력’을 누르면 빈 화면에서 시작합니다.</div>
+<style>
+.verdict{position:sticky;top:0;z-index:5;background:var(--paper);padding:6px 16px}
+.verdict .in{max-width:1208px;margin:auto;background:var(--card);border:1px solid var(--line);border-left:8px solid var(--green);border-radius:12px;padding:10px 18px;display:flex;flex-wrap:wrap;gap:6px 28px;align-items:center}
+.verdict.bad .in{border-left-color:var(--red)}
+.num small{display:block;font-size:12px;color:var(--sub)}.num b{font-size:30px;font-weight:800;line-height:1.15}
+.num.claim b{color:var(--sub)}.verdict.bad .num.claim b{text-decoration:line-through;text-decoration-color:var(--red);text-decoration-thickness:3px}
+.num.ok b{color:var(--ink)}.verdict.bad .num.ok b{color:var(--red)}.arrow{font-size:22px;color:var(--sub)}
+.num.total{margin-left:auto;text-align:right}
+.stamp{font-weight:800;border:2px solid var(--green);color:var(--green);border-radius:8px;padding:4px 12px;transform:rotate(-3deg)}.verdict.bad .stamp{border-color:var(--red);color:var(--red)}
+@media(max-width:560px){.verdict{padding:4px 8px}.verdict .in{gap:4px 14px;padding:8px 12px}.num b{font-size:22px}.stamp{font-size:12px}}
+</style>
+<div class="verdict" id="verdict" aria-live="polite"><div class="in">
+ <div class="num claim"><small>넣은 가산점</small><b id="vClaim"></b></div><span class="arrow">→</span>
+ <div class="num ok"><small>인정 가산점</small><b id="vBonus"></b></div>
+ <span class="stamp" id="vStamp"></span>
+ <div class="num total"><small id="vGrade"></small><b id="vTotal"></b></div>
+</div></div>
+<style>
+main{max-width:1240px;margin:auto;padding:8px 16px 40px;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px;align-items:start}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px;min-width:0}
+h2{font-size:17px;margin:0 0 4px}.hint{margin:0 0 12px;color:var(--sub);font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:12px 20px;margin-bottom:10px;align-items:flex-end}
+.field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--sub)}
+.field input{border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--card);color:var(--ink);font-size:15px;width:150px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:6px 11px;font-size:14px;color:var(--ink);border-right:1px solid var(--line)}.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--card);font-weight:700}
+</style>
+<main><div>
+<section class="card"><h2>누구의 내신서인가요</h2><p class="hint">발령일과 급지를 고르면 급지점과 인정 기간이 맞춰집니다.</p>
+ <div class="row"><label class="field">성명<input id="name" data-f="name" autocomplete="off"></label><label class="field">현임교<input id="school" data-f="school"></label>
+  <label class="field">현임교 발령일<input id="start" type="date" data-f="start" max="2027-02-28"></label>
+  <div class="field">급지(전입 당시)<div class="seg" data-seg="grade"></div></div></div>
+ <div class="row"><div class="field">교사 구분<div class="seg" data-seg="kind"></div></div><div class="field">전보<div class="seg" data-seg="move"></div></div><div class="field">교육지원청<div class="seg" data-seg="office"></div></div></div>
+ <details><summary class="hint" style="cursor:pointer;margin:0">휴직·전임교 합산·순회교사</summary><div class="row" style="margin-top:8px">
+  <label class="field">근무에서 뺄 개월(휴직 등)<input id="excl" type="number" min="0" max="120" data-f="excl"></label>
+  <label class="field">전임교 합산 시작일<input id="credit" type="date" data-f="credit"></label>
+  <label id="rovingRow"><input type="checkbox" id="roving" data-f="roving"> 특수교육순회교사</label></div></details>
+</section>
+<style>
+.scroll{overflow-x:auto}
+table.years{border-collapse:separate;border-spacing:0 4px;width:100%}
+.years th{font-size:13px;color:var(--sub);font-weight:600;padding:0 3px;white-space:nowrap}
+.years th.item{text-align:left;color:var(--ink);position:sticky;left:0;background:var(--card);z-index:1;min-width:132px;white-space:normal;line-height:1.3}
+.years th.item small{display:block;color:var(--sub);font-weight:400;font-size:11px}
+.years td{padding:0 3px;min-width:78px}
+.cell{position:relative}.cell>button.main{width:100%;height:52px;padding:2px;line-height:1.2;border-style:dashed;color:var(--sub)}
+.cell.on>button.main{border-style:solid;background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+.cell b{display:block;font-size:17px}.cell span{display:block;font-size:11px}
+.cell s{color:var(--sub);font-weight:400;font-size:13px;margin-right:4px}
+.cell.dup>button.main,.cell.period>button.main,.cell.short>button.main{background:var(--red-soft);border-color:var(--red);color:var(--red)}
+.cell.cap>button.main{background:var(--amber-soft);border-color:var(--amber);color:var(--amber)}
+.cell.na>button.main{opacity:.55;background:repeating-linear-gradient(45deg,transparent 0 5px,var(--line) 5px 6px)}
+.cell>button.mon{position:absolute;top:2px;right:2px;font-size:10px;padding:0 4px;border-radius:5px;line-height:16px;color:var(--sub)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--sub);margin-top:6px}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.more{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.more button{font-size:13px}
+</style>
+<section class="card"><h2>해마다 받는 가산점</h2><p class="hint">칸을 누를 때마다 <b>1년 → 1학기 → 2학기 → 지움</b>으로 바뀝니다. 몇 달만 했다면 칸 오른쪽 위 ‘월’을 누르세요.</p>
+ <div class="scroll" id="yearScroll"><table class="years" id="years"></table></div>
+ <div class="legend"><span><i style="background:var(--accent-soft);border:1px solid var(--accent)"></i>인정</span><span><i style="background:var(--red-soft);border:1px solid var(--red)"></i>중복·기간 오류</span><span><i style="background:var(--amber-soft);border:1px solid var(--amber)"></i>점수 초과로 깎임</span></div>
+ <div class="more"><button type="button" id="btnMore"></button><button type="button" id="btnEarlier">이전 연도 칸 추가</button></div>
+</section>
+<style>
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
+.chip{font-size:14px}.chip b{margin-left:6px;color:var(--sub)}
+.chip[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);font-weight:700}
+.chip.out{background:var(--red-soft);border-color:var(--red);color:var(--red);text-decoration:line-through}.chip.out b{color:var(--red)}
+.chip input{border:1px solid var(--line);border-radius:6px;margin-left:8px;font-size:13px;background:var(--card);color:var(--ink)}
+.chipwrap{display:inline-flex;align-items:center;gap:4px}.chipwrap input{border:1px solid var(--line);border-radius:6px;font-size:13px;padding:4px;background:var(--card);color:var(--ink)}
+h3{font-size:13px;margin:0;color:var(--sub)}
+</style>
+<section class="card"><h2>한 번만 받는 가산점</h2><p class="hint">내신서에 적은 것을 모두 고르세요. 여러 개면 인정되는 하나만 남기고 빨갛게 표시합니다.</p>
+ <h3>표창 (현임교 근무 중)</h3><div class="chips" id="awards"></div>
+ <div id="sportRow"><h3>소년체전 유공</h3><div class="chips" id="sports"></div></div>
+ <h3>전보우대 (자녀 항목은 2014.1.1. 이후 출생 자녀 포함)</h3><div class="chips" id="prefs"></div>
+ <h3>그 밖</h3><div class="chips" id="others"></div>
+</section>
+</div>
+<style>
+.issue{border:1px solid var(--line);border-left:5px solid var(--red);border-radius:8px;padding:9px 12px;margin-bottom:8px}
+.issue.cap{border-left-color:var(--amber)}
+.issue .h{display:flex;gap:8px;align-items:baseline}.tag{font-size:11px;font-weight:800;color:var(--red);background:var(--red-soft);border-radius:5px;padding:1px 7px;white-space:nowrap}
+.issue.cap .tag{color:var(--amber);background:var(--amber-soft)}
+.issue .amt{margin-left:auto;font-weight:800;color:var(--red);white-space:nowrap}
+.issue strong{display:block;font-size:14px;margin-top:3px}.issue p{margin:1px 0 0;font-size:13px;color:var(--sub)}
+.issue .pick{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;align-items:center;font-size:12px;color:var(--sub)}.pick button{font-size:12px;padding:3px 9px}.pick button[aria-pressed=true]{background:var(--accent);color:var(--card);border-color:var(--accent)}
+.clean{background:var(--green-soft);color:var(--green);border-radius:8px;padding:12px;font-weight:700}
+.checks{margin:10px 0 0;padding-left:18px;font-size:13px;color:var(--sub)}
+table.plain{width:100%;border-collapse:collapse;font-size:13px}.plain td,.plain th{border-top:1px solid var(--line);padding:5px 4px;text-align:left}.plain .r{text-align:right;white-space:nowrap}.plain tr.chg td{color:var(--red);font-weight:700}
+.neis{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:13px}.neis input{width:90px;border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:var(--card);color:var(--ink)}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}.actions .primary{grid-column:1/-1;background:var(--accent);border-color:var(--accent);color:var(--card);font-weight:700;padding:10px}
+#people{list-style:none;margin:10px 0 0;padding:0}#people li{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);padding:4px 0}
+#people button{border:0;background:none;padding:4px 6px}#people button.open{flex:1;text-align:left}#people li.on{background:var(--accent-soft);border-radius:6px}
+.state{font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;background:var(--green-soft);color:var(--green)}.state.bad{background:var(--red-soft);color:var(--red)}
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.tools button,.tools label{font-size:12px;border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer}.tools input{display:none}
+textarea{width:100%;height:130px;margin-top:8px;border:1px solid var(--line);border-radius:8px;padding:8px;font:13px var(--font);background:var(--card);color:var(--ink)}
+</style>
+<aside>
+ <section class="card"><h2>고쳐야 할 것 <span id="issueCount"></span></h2><div id="issues"></div><ul class="checks" id="checks"></ul></section>
+ <section class="card"><h2>나이스에 넣을 점수</h2><p class="hint">빨간 줄은 넣은 값과 달라진 곳입니다.</p><table class="plain" id="fix"></table>
+  <div class="neis"><label for="neis">나이스에 찍힌 가산점 총점</label><input id="neis" type="number" step="0.1" data-f="neis"><b id="neisDiff"></b></div>
+  <div class="tools"><button type="button" id="btnCopy">선생님께 보낼 안내문 복사</button></div><textarea id="memo" readonly hidden aria-label="안내문"></textarea></section>
+ <section class="card"><h2>학교 검토 목록</h2><p class="hint">한 명씩 저장하면 한 번에 엑셀로 뽑을 수 있습니다.</p>
+  <div class="actions"><button type="button" id="btnSave">목록에 저장</button><button type="button" id="btnNext">저장하고 다음 사람</button><button type="button" class="primary" id="btnExcel">엑셀로 저장</button></div>
+  <ul id="people"></ul>
+  <div class="tools"><button type="button" id="btnBackup">백업 저장</button><label>백업 불러오기<input type="file" id="restore" accept=".json"></label><button type="button" id="btnWipe">목록 모두 지우기</button></div></section>
+</aside></main>
+<style>
+footer{max-width:1240px;margin:auto;padding:0 16px 30px;font-size:12px;color:var(--sub)}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:16px;width:min(340px,92vw)}dialog::backdrop{background:#0006}
+.months{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin:10px 0}.months button{padding:8px 0;font-size:13px}.months button[aria-pressed=true]{background:var(--accent);color:var(--card);border-color:var(--accent)}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:9px 16px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:92vw}#toast.on{opacity:1}
+</style>
+<footer>교육청 공식 도구가 아닙니다. 기준: 2027학년도 유·초등교원 인사관리세부기준 제9조·제25조. 애매한 경우는 교육지원청에 확인하세요. 입력 내용은 이 기기의 브라우저에만 저장되고 외부로 전송되지 않습니다. 공용 PC에서는 사용 후 목록을 지워 주세요.</footer>
+<dialog id="monthDlg"><b id="dlgTitle"></b><div class="months" id="dlgMonths"></div><p class="hint" style="margin:0 0 8px">15일 이상 근무한 달은 1개월입니다.</p><button type="button" id="dlgClose">닫기</button></dialog>
+<div id="toast" role="status"></div>
+<script>
+/* ===== 2027학년도 유·초등교원 인사관리세부기준 (제9조 초등 / 제25조 초등특수) ===== */
+const END = ym(2027,2);                    // 경력 인정 마지막 달
+function ym(y,m){ return y*12+(m-1); }
+function yOf(i){ return Math.floor(i/12); }
+function mOf(i){ return i%12+1; }
+function syOf(i){ return mOf(i)>=3 ? yOf(i) : yOf(i)-1; }   // 학년도
+
+// type: m=월 0.1점, y=1년(6개월 이상) 단위
+const ITEMS = {
+  elem:[
+    {k:'jeondam', c:'4)',  n:'교과전담', t:'m', v:1, cap:30, to:ym(2024,2), h:'2024.2.29.까지만. 2022.3.~2024.2.분은 최대 2점'},
+    {k:'g6',      c:'14)', n:'6학년 담임', t:'m', v:1, cap:30, h:'1학년 담임과 합쳐 3점'},
+    {k:'g1',      c:'20)', n:'1학년 담임', t:'m', v:1, cap:30, from:ym(2025,3), h:'2025.3.1.부터'},
+    {k:'bojik',   c:'16)', n:'보직교사', t:'m', v:1, cap:30, from:ym(2018,3), h:'승진가산점을 받지 않은 경우만'},
+    {k:'violence',c:'17)', n:'학교폭력 담당', t:'m', v:1, cap:30, from:ym(2019,3), h:'2019.3.1.부터'},
+    {k:'dispatch',c:'6)',  n:'보결·파견', t:'m', v:1, cap:30, h:'보결수업 담당, 교과전담·담임을 위한 파견'},
+    {k:'afterWork',c:'8)', n:'방과후 업무담당', t:'y', v:10, cap:30, group:'after', to:ym(2027,2), h:'교당 1명'},
+    {k:'afterFree',c:'8)', n:'무보수 방과후 지도', t:'y', v:10, cap:30, group:'after', to:ym(2022,2), h:'2022.2.28.까지'},
+    {k:'care',    c:'8)',  n:'돌봄교실 업무', t:'y', v:10, cap:30, group:'after', to:ym(2023,2), h:'2023.2.28.까지'},
+    {k:'welfare', c:'11)', n:'교육복지 우선지원', t:'y', v:10, cap:30, h:'교당 1명(2019.2.28. 이전 기준은 다름)'},
+    {k:'research',c:'12)', n:'연구학교 유공', t:'y', v:10, cap:30, from:ym(2009,3), h:'승진가산점을 받지 않은 경우만'},
+    {k:'yeongdo', c:'10)', n:'영도구 학교 근무', t:'y', v:5, cap:null, h:'서부 관내전보만'},
+    {k:'excellent',c:'15)',n:'교육활동 우수교사', t:'y', v:10, cap:30, to:ym(2019,2), h:'2019.3.1. 이전 취득분만'},
+    {k:'yeyu',    c:'7)',  n:'다급지 50% 초과 유예', t:'y', v:5, cap:null, to:ym(2010,2), h:'2010.2.28. 이전 취득분만'},
+    {k:'bus',     c:'21)', n:'통학차량 담당', t:'m', v:1, cap:30, from:ym(2027,3), h:'2027.3.1.부터 → 이번 전보에는 해당 없음'},
+    {k:'merge',   c:'22)', n:'통합학교 담당', t:'y', v:10, cap:null, from:ym(2027,3), h:'2027.3.1.부터 → 이번 전보에는 해당 없음'},
+  ],
+  spec:[
+    {k:'spClass', c:'2)',  n:'특수학교·특수학급 담당', t:'y', v:10, cap:30, group:'sp'},
+    {k:'spRound', c:'2)',  n:'특수교육순회교사', t:'m', v:1, cap:30, group:'sp'},
+    {k:'jeondam', c:'3)',  n:'교과전담(특수학교)', t:'m', v:1, cap:30, to:ym(2024,2), h:'2022.3.~2024.2.분은 최대 2점'},
+    {k:'g6',      c:'9)',  n:'6학년 담임(특수학교)', t:'m', v:1, cap:30, h:'1학년 담임과 합쳐 3점'},
+    {k:'g1',      c:'16)', n:'1학년 담임(특수학교)', t:'m', v:1, cap:30, from:ym(2026,3), h:'2026.3.1.부터'},
+    {k:'overcrowd',c:'15)',n:'과밀학급 담임', t:'m', v:1, cap:30, from:ym(2026,3), h:'2026.3.1.부터, 배치일 기준'},
+    {k:'bojik',   c:'11)', n:'보직교사', t:'m', v:1, cap:30, from:ym(2018,3), h:'승진가산점을 받지 않은 경우만'},
+    {k:'violence',c:'12)', n:'학교폭력 담당', t:'m', v:1, cap:30, from:ym(2019,3)},
+    {k:'afterWork',c:'5)', n:'방과후 업무담당', t:'y', v:10, cap:30, group:'after', to:ym(2027,2)},
+    {k:'afterFree',c:'5)', n:'무보수 방과후 지도', t:'y', v:10, cap:30, group:'after', to:ym(2022,2)},
+    {k:'care',    c:'5)',  n:'돌봄교실 업무', t:'y', v:10, cap:30, group:'after', to:ym(2023,2)},
+    {k:'welfare', c:'7)',  n:'교육복지 우선지원', t:'y', v:10, cap:30},
+    {k:'research',c:'8)',  n:'연구학교 유공', t:'y', v:10, cap:30, from:ym(2009,3)},
+    {k:'yeongdo', c:'6)',  n:'영도구 학교 근무', t:'y', v:5, cap:null, h:'서부 관내전보만'},
+    {k:'excellent',c:'10)',n:'교육활동 우수교사', t:'y', v:10, cap:30, to:ym(2019,2), h:'2019.3.1. 이전 취득분만'},
+    {k:'merge',   c:'17)', n:'통합학교 담당', t:'y', v:10, cap:null, from:ym(2027,3), h:'이번 전보에는 해당 없음'},
+  ]
+};
+const itemOf = (kind,k)=>ITEMS[kind].find(i=>i.k===k);
+
+// 같은 달 중복 금지 [A, B, 시작, 끝]
+const AFTER=['afterWork','afterFree','care'];
+const COMMON=[
+  ['violence','jeondam'],['violence','bojik'],['violence','excellent'],
+  ['violence','g6',ym(2019,3),ym(2023,2)],
+  ['bojik','jeondam'],
+  ['afterWork','afterFree'],['afterWork','care'],['afterFree','care'],
+  ...AFTER.map(a=>['welfare',a,ym(2017,3)]),
+];
+const CONFLICTS={
+  elem:[...COMMON,
+    ['excellent','jeondam'],['excellent','g6'],['excellent','bojik'],
+    ['bojik','g6',ym(2018,3),ym(2020,2)],['bojik','bus'],['yeongdo','yeyu']],
+  spec:[...COMMON,['spClass','spRound']],
+};
+function conflicts(kind,a,b,i){
+  return CONFLICTS[kind].some(([x,y,f,t])=>((x===a&&y===b)||(x===b&&y===a))&&(f===undefined||i>=f)&&(t===undefined||i<=t));
+}
+// 학년도 합계 2점 제한을 받는 조합: 담임 × (보직 또는 학폭)
+const YEAR_CAP={ elem:{home:['g6','g1'],duty:['violence','bojik']}, spec:{home:['g6','g1'],duty:['violence']} };
+
+function parseDate(s){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||''); return m?{y:+m[1],m:+m[2],d:+m[3]}:null; }
+function startMonth(s){ const d=parseDate(s); if(!d) return null;
+  if(d.m===3) return ym(d.y,3);                       // 3월 중 발령 = 3.1.
+  return ym(d.y,d.m)+(d.d>17?1:0); }                  // 15일 이상 근무한 달 = 1개월
+function creditStart(t){ return startMonth(t.credit) ?? startMonth(t.start); }
+
+// 해당 칸에 입력 불가인 이유 (없으면 null)
+function periodBlock(t,k,i){
+  const it=itemOf(t.kind,k), s=creditStart(t);
+  if(s===null) return {type:'period',msg:'현임교 발령일을 먼저 입력하세요'};
+  if(i<s) return {type:'period',msg:'현임교 발령 전'};
+  if(it.from!==undefined&&i<it.from) return {type:'period',msg:`${it.n}: ${yOf(it.from)}.${mOf(it.from)}.1.부터 인정`};
+  if(it.to!==undefined&&i>it.to) return {type:'period',msg:`${it.n}: ${yOf(it.to)}년 ${mOf(it.to)}월까지만 인정`};
+  if(i>END) return {type:'period',msg:'2027.2.28. 이후는 해당 없음'};
+  if(k==='yeongdo'&&!(t.office==='서부'&&t.move==='관내')) return {type:'period',msg:'영도 가산점은 서부 관내전보에만 적용'};
+  return null;
+}
+function blockReason(t,k,i){
+  const p=periodBlock(t,k,i); if(p) return p;
+  for(const o of ITEMS[t.kind]){
+    if(o.k!==k && (t.months[o.k]||[]).includes(i) && !periodBlock(t,o.k,i) && conflicts(t.kind,k,o.k,i))
+      return {type:'dup',msg:`'${o.n}'와(과) 같은 기간 중복 불가`,other:o.k};
+  }
+  return null;
+}
+
+const PREF={
+  elem:[['hero','국가유공자(본인·가족)',20],['fallen','순직교원 가족',20],['senior','교직수당가산금(1) 대상',10],
+        ['care','장애교사·노부모 봉양·장애가족 부양',10],['child1','1자녀 부양',10],['child2','2자녀 부양',20],
+        ['child3','3자녀 이상 부양',30],['baby','임신 중 / 만 2세 미만 자녀',20]],
+};
+PREF.spec=PREF.elem;
+const AWARD=[['pm','국무총리 이상',20],['minister','장관',10],['supt','교육감',10],['office','교육장',10]];
+const SPORT=[['nG','전국 금',30],['nS','전국 은·동',20],['cG','시·도 금',15],['cS','시·도 은·동',10]];
+const GRADE={ '가':[0,2,4,6,8], '나':[0,4,8,12,16], '다':[0,7,14,21,21], '라':[0,8,16,24,24] };
+
+function fmtDate(s){ const d=parseDate(s); return d?`${d.y}.${d.m}.${d.d}.`:''; }
+function ranges(list){
+  const a=[...list].sort((x,y)=>x-y), out=[];
+  for(const i of a){ const l=out[out.length-1]; if(l&&i===l[1]+1) l[1]=i; else out.push([i,i]); }
+  return out.map(([f,e])=>{ const last=new Date(yOf(e),mOf(e),0).getDate();
+    return `${yOf(f)}.${mOf(f)}.1.~${yOf(e)}.${mOf(e)}.${last}.`; }).join(', ');
+}
+const yearly=n=>Math.floor(n/12)+(n%12>=6?1:0);       // 만 6개월 이상 = 1년
+
+// 점수는 내부에서 10배 정수로 계산 (소수 오차 방지)
+function compute(t){
+  const kind=t.kind, errors=[], warns=[], notes=[], lines=[];
+  const s=creditStart(t), real=startMonth(t.start);
+  // 1) 급지점
+  let workMonths=real===null?0:Math.max(0,END-real+1-(+t.excl||0));
+  const yrs=Math.min(4,Math.floor(workMonths/12));
+  let grade=t.grade?GRADE[t.grade][yrs]:0;
+  if(kind==='spec'&&t.roving&&workMonths>=24) grade=24;
+  if(real===null) warns.push('현임교 발령일을 입력해야 급지점과 경력이 계산됩니다.');
+  else if(!t.grade) warns.push('급지를 선택해야 급지점이 계산됩니다.');
+  else if((t.grade==='다'||t.grade==='라')&&yrs>=4) warns.push(`${t.grade}급지 4년 이상은 기준표에 점수가 없어 3년 점수를 적용했습니다. 교육지원청에 확인하세요.`);
+
+  // 2) 유효한 달만 추리기
+  const ok={};
+  for(const it of ITEMS[kind]){
+    ok[it.k]=[];
+    for(const i of [...(t.months[it.k]||[])].sort((a,b)=>a-b)){
+      const p=periodBlock(t,it.k,i);
+      if(p){ errors.push(`${it.n} ${yOf(i)}.${mOf(i)}월: ${p.msg} → 제외`); continue; }
+      const c=ITEMS[kind].find(o=>o.k!==it.k&&(ok[o.k]||[]).includes(i)&&conflicts(kind,it.k,o.k,i));
+      if(c){ errors.push(`${it.n} ${yOf(i)}.${mOf(i)}월: '${c.n}'와 중복 → 제외`); continue; }
+      ok[it.k].push(i);
+    }
+  }
+  // 3) 항목별 원점수
+  const raw={};
+  for(const it of ITEMS[kind]) raw[it.k]= it.t==='m' ? ok[it.k].length*it.v : yearly(ok[it.k].length)*it.v;
+  if(raw.jeondam){
+    const old=ok.jeondam.filter(i=>i<ym(2022,3)).length, mid=ok.jeondam.filter(i=>i>=ym(2022,3)).length;
+    const v=Math.min(30,Math.min(30,old)+Math.min(20,mid));
+    if(v<raw.jeondam) notes.push(`교과전담 상한 적용: ${((raw.jeondam-v)/10).toFixed(1)}점 제외`);
+    raw.jeondam=v;
+  }
+  // 상한 묶음
+  const groups=[], seen=new Set();
+  const addGroup=(keys,cap,name)=>{ keys=keys.filter(k=>itemOf(kind,k)); keys.forEach(k=>seen.add(k)); groups.push({keys,cap,name}); };
+  addGroup(['g6','g1'],30,'6학년+1학년 담임');
+  if(kind==='spec') addGroup(['spClass','spRound'],30,'특수 경력');
+  addGroup(AFTER,30,'방과후·돌봄');
+  for(const it of ITEMS[kind]) if(!seen.has(it.k)) addGroup([it.k],it.cap??Infinity,it.n);
+
+  // 4) 연 2점 제한 (상한을 넘는 항목에서 먼저 빼서 교사에게 불리하지 않게) — 엑셀판과 같은 순서
+  const {duty}=YEAR_CAP[kind], elem=kind==='elem';
+  let D=0, hx=0, bx=0, vx=0;
+  const inYear=(k,y)=>(ok[k]||[]).filter(i=>syOf(i)===y).length;
+  for(const y of [...new Set(['g6','g1',...duty].flatMap(k=>ok[k]||[]).map(syOf))].sort()){
+    const h=inYear('g6',y)+inYear('g1',y), d=duty.reduce((a,k)=>a+inYear(k,y),0);
+    const e=h&&d?Math.max(0,h+d-20):0; if(!e) continue;
+    notes.push(`${y}학년도 담임+보직·학폭 합계 연 2점 제한: ${(e/10).toFixed(1)}점 제외`);
+    D+=e; hx+=Math.min(h,e); if(elem) bx+=Math.min(inYear('bojik',y),e); vx+=Math.min(inYear('violence',y),e);
+  }
+  if(D){
+    const H=raw.g6+raw.g1, B=raw.bojik, V=raw.violence;
+    const ah=Math.min(Math.max(0,H-30),hx,D), ab=elem?Math.min(Math.max(0,B-30),bx,D-ah):0, av=Math.min(Math.max(0,V-30),vx,D-ah-ab);
+    const R=D-ah-ab-av, cv=Math.min(30,V-av), cb=Math.min(30,B-ab), ch=Math.min(30,H-ah);
+    const rv=Math.min(R,cv,vx), rb=elem?Math.min(R-rv,cb,bx):0, home=Math.max(0,ch-(R-rv-rb));
+    raw.violence=cv-rv; raw.bojik=cb-rb; raw.g6=Math.min(raw.g6,home); raw.g1=home-raw.g6;
+  }
+  // 5) 상한 적용
+  const pts={...raw};
+  for(const g of groups){
+    let over=g.keys.reduce((a,k)=>a+pts[k],0)-g.cap;
+    if(over>0){ notes.push(`${g.name} 상한 ${g.cap/10}점: ${(over/10).toFixed(1)}점 제외`);
+      for(const k of [...g.keys].reverse()){ const d=Math.min(over,pts[k]); pts[k]-=d; over-=d; } }
+  }
+
+  // 6) 선택형 가산점
+  const single=(key,list,label,clause,name,val)=>{
+    const o=list.find(x=>x[0]===val.type); if(!o) return;
+    const d=startMonth(val.date), dd=parseDate(val.date);
+    if(dd&&s!==null){ const i=ym(dd.y,dd.m); if(i<s||i>END){ errors.push(`${label}(${fmtDate(val.date)}): 현임교 근무기간이 아님 → 제외`); return; } }
+    if(!dd) warns.push(`${label} 수상일자를 입력하세요.`);
+    lines.push({key,c:clause,n:name+' '+o[1],p:o[2],period:fmtDate(val.date)});
+  };
+  single('award',AWARD,'표창','1)','표창',t.award);
+  if(kind==='elem') single('sport',SPORT,'소년체전','2)','소년체전 유공',t.sport);
+  const pr=PREF[kind].find(x=>x[0]===t.pref);
+  if(pr) lines.push({key:'pref',pref:pr[0],c:kind==='elem'?'5)':'4)',n:'전보우대 '+pr[1],p:pr[2],period:''});
+  if(t.newschool) lines.push({key:'newschool',c:kind==='elem'?'18)':'13)',n:'신설교 개교업무 추진위원',p:10,period:''});
+  if(t.active) lines.push({key:'active',c:kind==='elem'?'19)':'14)',n:'적극행정 우수공무원',p:10,period:''});
+  for(const it of ITEMS[kind]) if(ok[it.k].length){
+    if(pts[it.k]===0&&it.t==='y'&&ok[it.k].length<6) warns.push(`${it.n}: ${ok[it.k].length}개월 — 6개월 미만이라 0점`);
+    lines.push({key:it.k,c:it.c,n:it.n,p:pts[it.k],period:ranges(ok[it.k]),months:ok[it.k]});
+  }
+  // 7) 확인 권장
+  const both=(a,b)=>(ok[a]||[]).some(i=>(ok[b]||[]).includes(i));
+  if(both('g6','g1')) warns.push('6학년 담임과 1학년 담임이 같은 달에 입력되어 있습니다.');
+  if(both('g6','jeondam')||both('g1','jeondam')) warns.push('담임과 교과전담이 같은 달에 입력되어 있습니다.');
+  const yk=[...AFTER,'welfare'];
+  for(const y of new Set(yk.flatMap(k=>ok[k]||[]).map(syOf)))
+    if(yk.filter(k=>(ok[k]||[]).filter(i=>syOf(i)===y).length>=6).length>1)
+      warns.push(`${y}학년도에 방과후·돌봄·교육복지 중 2개가 각각 6개월 이상입니다. 중복 여부를 확인하세요.`);
+
+  const bonus=lines.reduce((a,l)=>a+l.p,0);
+  return {grade, workMonths, yrs, lines, bonus:bonus/10, total:(grade*10+bonus)/10, errors, warns, notes};
+}
+/* ===== 외부 라이브러리 없는 xlsx 작성기 (오프라인 동작) ===== */
+const CRC=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+function zip(files){
+  const enc=new TextEncoder(), parts=[], cen=[]; let off=0;
+  const u16=v=>[v&255,v>>8&255], u32=v=>[...u16(v&65535),...u16(v>>>16)];
+  for(const [name,text] of files){
+    const n=enc.encode(name), d=enc.encode(text), c=crc32(d);
+    const head=[...u16(20),...u16(0x800),...u16(0),...u16(0),...u16(0x21),...u32(c),...u32(d.length),...u32(d.length),...u16(n.length),...u16(0)];
+    parts.push(new Uint8Array([...u32(0x04034b50),...head]),n,d);
+    cen.push(new Uint8Array([...u32(0x02014b50),...u16(20),...head,...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]),n);
+    off+=30+n.length+d.length;
+  }
+  const size=cen.reduce((a,b)=>a+b.length,0);
+  const end=new Uint8Array([...u32(0x06054b50),0,0,0,0,...u16(files.length),...u16(files.length),...u32(size),...u32(off),0,0]);
+  const all=[...parts,...cen,end], out=new Uint8Array(all.reduce((a,b)=>a+b.length,0));
+  let p=0; for(const a of all){out.set(a,p);p+=a.length;}
+  return out;
+}
+const esc=s=>String(s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+function colName(i){let s='';i++;while(i){i--;s=String.fromCharCode(65+i%26)+s;i=Math.floor(i/26);}return s;}
+// 스타일: 1 제목, 2 머리글, 3 가운데, 4 왼쪽, 5 점수, 6 합계, 7 일반
+const STYLES=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0#"/></numFmts>
+<fonts count="4"><font><sz val="10"/><name val="맑은 고딕"/></font><font><b/><sz val="15"/><name val="맑은 고딕"/></font><font><b/><sz val="10"/><name val="맑은 고딕"/></font><font><b/><sz val="11"/><name val="맑은 고딕"/></font></fonts>
+<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7EBF0"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2B3"/></patternFill></fill></fills>
+<borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders>
+<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="8"><xf/>
+<xf fontId="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf fontId="2" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf borderId="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf borderId="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="164" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="164" fontId="3" fillId="3" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf applyAlignment="1"><alignment vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+// sheet={name, cols:[폭], rows:[{h, cells:[null|{v,s,f}]}], merges:['A1:B1']}
+function sheetXml(sh){
+  const rows=sh.rows.map((r,ri)=>`<row r="${ri+1}"${r.h?` ht="${r.h}" customHeight="1"`:''}>`+r.cells.map((c,ci)=>{
+    if(!c) return '';
+    const ref=colName(ci)+(ri+1), s=c.s||0;
+    if(c.f) return `<c r="${ref}" s="${s}"><f>${esc(c.f)}</f><v>${c.v}</v></c>`;
+    if(typeof c.v==='number') return `<c r="${ref}" s="${s}"><v>${c.v}</v></c>`;
+    if(c.v===''||c.v==null) return `<c r="${ref}" s="${s}"/>`;
+    return `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${esc(c.v)}</t></is></c>`;
+  }).join('')+'</row>').join('');
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="16"/><cols>${sh.cols.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData>${sh.merges.length?`<mergeCells count="${sh.merges.length}">${sh.merges.map(m=>`<mergeCell ref="${m}"/>`).join('')}</mergeCells>`:''}<pageMargins left="0.3" right="0.3" top="0.5" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+}
+function workbook(sheets){
+  const x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const ct='application/vnd.openxmlformats-officedocument.spreadsheetml';
+  const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  return zip([
+    ['[Content_Types].xml',`${x}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${ct}.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${ct}.styles+xml"/>${sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="${ct}.worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels',`${x}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml',`${x}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${rel}"><sheets>${sheets.map((s,i)=>`<sheet name="${esc(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels',`${x}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="${rel}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="${rel}/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml',STYLES],
+    ...sheets.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`,sheetXml(s)]),
+  ]);
+}
+
+/* ===== 내보내기 시트 3종 ===== */
+const FORM_COLS=[ // 서식 8-2 가산점 칸 순서
+ ['표창',l=>l.key==='award'],['체전',l=>l.key==='sport'],['특수학교(급) 경력',l=>['spClass','spRound'].includes(l.key)],
+ ['적극행정, 신설개교',l=>['active','newschool'].includes(l.key)],['50%초과 다급지 유예',l=>l.key==='yeyu'],['타교 파견',l=>l.key==='dispatch'],
+ ['국가 유공자',l=>l.pref==='hero'],['순직교원 가족',l=>l.pref==='fallen'],['장애교사 본인·노부모·장애인 부양',l=>l.pref==='care'],
+ ['교직수당 가산금 대상',l=>l.pref==='senior'],['1자녀 이상 부양',l=>/^child/.test(l.pref||'')],['임신 중·만2세 미만',l=>l.pref==='baby'],
+ ['방과후·연구학교 유공',l=>['afterWork','afterFree','care','research'].includes(l.key)&&l.key!=='pref'],
+ ['다문화 특별학급 (2016.2.29 이전)',()=>false],['영도 (교육복지우선)',l=>['yeongdo','welfare'].includes(l.key)],
+ ['보직교사 경력',l=>l.key==='bojik'],['6학년 담임',l=>l.key==='g6'],['학교폭력 담당',l=>l.key==='violence'],['1학년 담임',l=>l.key==='g1'],
+ ['교과전담',l=>l.key==='jeondam'],['교육활동 우수교사',l=>l.key==='excellent'],['과밀학급 담임',l=>l.key==='overcrowd'],
+ ['통학차량·통합학교',l=>['bus','merge'].includes(l.key)],
+];
+const C=(v,s=3)=>({v,s});
+function sheetCheck(list){   // 서식 1-3 가산점 확인표
+  const rows=[{h:30,cells:[C('전보대상자 가산점 확인표(초등-특수포함)',1)]},{h:22,cells:[C('교번(      )   (            )초등학교장(직인)',7)]},
+    {h:30,cells:['순','성명','해당 조항','가산점 내용','인정 기간(수상일)','점수','총점','비고'].map(v=>C(v,2))}];
+  const merges=['A1:H1','A2:H2'];
+  list.forEach((t,n)=>{
+    const r=audit(t), ls=r.lines.length?r.lines:[{c:'·',n:'·',p:0,period:''}];
+    const first=rows.length+1, last=first+ls.length-1;
+    ls.forEach((l,i)=>rows.push({h:Math.max(22,16*Math.ceil((l.period.length||1)/40)),cells:[
+      C(i?'':n+1),C(i?'':t.name),C((t.kind==='spec'?'제25조 ':'')+l.c),C(l.n,4),C(l.period,4),C(l.p/10,5),
+      i?C('',6):{v:r.bonus,s:6,f:`SUM(F${first}:F${last})`},C(i?'':(t.kind==='spec'?'특수':''))]}));
+    if(last>first) for(const c of 'ABGH') merges.push(`${c}${first}:${c}${last}`);
+  });
+  return {name:'가산점 확인표(1-3)',cols:[5,11,11,30,48,7,8,8],rows,merges};
+}
+function sheetForm(list){    // 서식 8-2 가산점 칸
+  const n=FORM_COLS.length, lastCol=3+n;           // A구분 B내신순위점 C급지점 D.. 가산점, 끝 사정점
+  const rows=[{h:30,cells:[C('초등(특수)교사 전보내신서 — 급지점·가산점 (서식 8-2 옮겨 적기용)',1)]}], merges=[`A1:${colName(lastCol)}1`];
+  for(const t of list){
+    const r=audit(t), cells=FORM_COLS.map(([,f])=>r.lines.filter(f));
+    rows.push({h:8,cells:[]});
+    rows.push({h:20,cells:[C(`성명: ${t.name}    현임교: ${t.school}    ${t.kind==='spec'?'특수':'초등'}교사    ${t.office} ${t.move}전보    현임교 발령일: ${fmtDate(t.start)}    근무월수: ${r.workMonths}`,7)]});
+    merges.push(`A${rows.length}:${colName(lastCol)}${rows.length}`);
+    rows.push({h:84,cells:[C('구분',2),C('내신순위점 (교감 입력)',2),C('급지점',2),...FORM_COLS.map(c=>C(c[0],2)),C('사정점 합계 (근평 제외)',2)]});
+    const years=ls=>[...new Set(ls.flatMap(l=>l.months?l.months.map(syOf):(l.period?[+l.period.slice(0,4)]:[])))].sort().join(', ');
+    rows.push({h:48,cells:[C('연도(학년도)',2),C(''),C(''),...cells.map(ls=>C(years(ls))),C('')]});
+    rows.push({h:64,cells:[C('내용',2),C(''),C(t.grade?`${t.grade}급지 ${r.yrs}년`:''),...cells.map(ls=>C(ls.map(l=>l.months?`${l.n} ${l.months.length}개월`:l.n.replace(/^(표창|전보우대|소년체전 유공) /,'')).join('\n'))),C('')]});
+    const row=rows.length+1;
+    rows.push({h:24,cells:[C('점수',2),C(''),C(r.grade,5),...cells.map(ls=>ls.length?C(ls.reduce((a,l)=>a+l.p,0)/10,5):C('')),{v:r.total,s:6,f:`SUM(C${row}:${colName(lastCol-1)}${row})`}]});
+  }
+  return {name:'내신서 가산점(8-2)',cols:[11,10,8,...Array(n).fill(8.5),12],rows,merges};
+}
+function sheetRaw(list){
+  const rows=[{h:22,cells:['성명','학년도','가산점 항목','입력한 달','개월 수'].map(v=>C(v,2))}];
+  for(const t of list) for(const l of audit(t).lines) if(l.months)
+    for(const y of [...new Set(l.months.map(syOf))].sort()){
+      const m=l.months.filter(i=>syOf(i)===y);
+      rows.push({cells:[C(t.name),C(y),C(l.n,4),C(m.map(i=>mOf(i)+'월').join(' '),4),C(m.length)]});
+    }
+  return {name:'월별 입력내역',cols:[12,9,24,56,9],rows,merges:[]};
+}
+function sheetIssues(list){
+  const rows=[{h:30,cells:[C('전보내신서 가산점 점검 결과',1)]},{h:24,cells:['성명','넣은 점수','인정 점수','구분','대상','감점','설명'].map(v=>C(v,2))}], merges=['A1:G1'];
+  for(const t of list){ const r=audit(t), ls=r.issues.length?r.issues:[{tag:'이상 없음',title:'',msg:'',amt:0}], first=rows.length+1;
+    ls.forEach((i,n)=>rows.push({h:34,cells:[C(n?'':t.name),n?C(''):C(r.claimed,5),n?C(''):C(r.bonus,6),C(i.tag),C(i.title,4),C(i.amt/10,5),C(i.msg,4)]}));
+    if(ls.length>1) for(const c of 'ABC') merges.push(`${c}${first}:${c}${rows.length}`);
+  }
+  return {name:'점검 결과',cols:[11,10,10,14,34,8,70],rows,merges};
+}
+const buildXlsx=list=>workbook([sheetIssues(list),sheetForm(list),sheetCheck(list),sheetRaw(list)]);
+/* ===== 점검 엔진: 넣은 그대로 받고, 중복·초과·기간을 판정 ===== */
+const sum=o=>Object.values(o).reduce((a,b)=>a+b,0);
+function itemValid(t,k,i){
+  const it=itemOf(t.kind,k), s=creditStart(t);
+  if(s!==null&&i<s) return '현임교 발령 전 경력';
+  if(it.from!==undefined&&i<it.from) return `${yOf(it.from)}.${mOf(it.from)}.1.부터 인정`;
+  if(it.to!==undefined&&i>it.to) return `${yOf(it.to)}.${mOf(it.to)}월까지만 인정`;
+  if(i>END) return '2027.2.28. 이후';
+  if(k==='yeongdo'&&!(t.office==='서부'&&t.move==='관내')) return '서부 관내전보에만 적용';
+  return null;
+}
+// 학년도별 점수(10배 정수)
+function raw(kind,months){
+  const c={};
+  for(const it of ITEMS[kind]){
+    const ms=months[it.k]||[]; if(!ms.length) continue;
+    const by={}; ms.forEach(i=>by[syOf(i)]=(by[syOf(i)]||0)+1);
+    c[it.k]={};
+    if(it.t==='m') for(const y in by) c[it.k][y]=by[y]*it.v;
+    else{ let n=yearly(ms.length);
+      for(const y of Object.keys(by).sort((a,b)=>by[b]-by[a]||a-b)){ c[it.k][y]=n>0?it.v:0; n--; } }
+  }
+  return c;
+}
+const copy=c=>Object.fromEntries(Object.entries(c).map(([k,v])=>[k,{...v}]));
+function takeLatest(cells,keys,over){          // 상한 초과분은 최근 학년도부터 뺌
+  for(const k of [...keys].reverse()) for(const y of Object.keys(cells[k]||{}).sort().reverse()){
+    const d=Math.min(over,cells[k][y]); cells[k][y]-=d; over-=d; if(over<=0) return;
+  }
+}
+function capGroups(kind){
+  const groups=[], seen=new Set();
+  const add=(keys,cap,name)=>{ keys=keys.filter(k=>itemOf(kind,k)); if(!keys.length) return; keys.forEach(k=>seen.add(k)); groups.push({keys,cap,name}); };
+  add(['g6','g1'],30,'6학년+1학년 담임 합계');
+  if(kind==='spec') add(['spClass','spRound'],30,'특수 경력');
+  add(AFTER,30,'방과후·돌봄');
+  for(const it of ITEMS[kind]) if(!seen.has(it.k)) add([it.k],it.cap??Infinity,it.n);
+  return groups;
+}
+function finalize(kind,months){
+  const stage={raw:raw(kind,months)};
+  const a=copy(stage.raw);
+  if(a.jeondam){
+    const total=k=>Object.entries(a.jeondam).filter(([y])=>k==='old'?+y<2022:+y>=2022).reduce((s,[,v])=>s+v,0);
+    for(const [part,cap] of [['old',30],['mid',20]]){
+      let over=total(part)-cap;
+      for(const y of Object.keys(a.jeondam).filter(y=>part==='old'?+y<2022:+y>=2022).sort().reverse()){
+        const d=Math.max(0,Math.min(over,a.jeondam[y])); a.jeondam[y]-=d; over-=d; }
+    }
+  }
+  stage.jeondam=a;
+  const b=copy(a), groups=capGroups(kind), {duty}=YEAR_CAP[kind], home=['g6','g1'];
+  const over=k=>{const g=groups.find(g=>g.keys.includes(k)); return g.keys.reduce((s,x)=>s+sum(b[x]||{}),0)-g.cap;};
+  const years=[...new Set([...home,...duty].flatMap(k=>Object.keys(b[k]||{})))].sort();
+  for(const y of years){
+    const h=home.reduce((s,k)=>s+(b[k]?.[y]||0),0), d=duty.reduce((s,k)=>s+(b[k]?.[y]||0),0);
+    let e=h&&d?h+d-20:0;
+    while(e>0){
+      const order=['violence','bojik','g1','g6'].filter(k=>(home.includes(k)||duty.includes(k))&&b[k]?.[y]>0);
+      const k=order.find(k=>over(k)>0)||order[0];
+      b[k][y]--; e--;
+    }
+  }
+  stage.annual=b;
+  const c=copy(b);
+  for(const g of groups){ const o=g.keys.reduce((s,k)=>s+sum(c[k]||{}),0)-g.cap; if(o>0) takeLatest(c,g.keys,o); }
+  stage.final=c;
+  stage.total=Object.values(c).reduce((s,v)=>s+sum(v),0);
+  return stage;
+}
+
+function audit(t){
+  const kind=t.kind, issues=[], add=(o)=>issues.push(o);
+  const real=startMonth(t.start), s=creditStart(t);
+  const workMonths=real===null?0:Math.max(0,END-real+1-(+t.excl||0)), yrs=Math.min(4,Math.floor(workMonths/12));
+  let grade=t.grade?GRADE[t.grade][yrs]:0;
+  if(kind==='spec'&&t.roving&&workMonths>=24) grade=24;
+
+  const entered={}, valid={}, why={};
+  for(const it of ITEMS[kind]){
+    const ms=[...new Set(t.months[it.k]||[])].sort((a,b)=>a-b); if(!ms.length) continue;
+    entered[it.k]=ms; valid[it.k]=[];
+    for(const i of ms){ const r=itemValid(t,it.k,i); if(r) why[`${it.k}|${syOf(i)}`]=r; else valid[it.k].push(i); }
+  }
+  // 중복: 겹치는 달을 어느 쪽에서 뺄지 (직접 고른 값 우선, 없으면 합계가 가장 높아지는 조합)
+  const val=(k,n)=>{const it=itemOf(kind,k); return it.t==='m'?n*it.v:yearly(n)*it.v;};
+  const allYears=[...new Set(Object.values(valid).flat().map(syOf))].sort();
+  const resolve=choose=>{
+    const kept=Object.fromEntries(Object.entries(valid).map(([k,v])=>[k,[...v]])), dups=[];
+    for(const y of allYears) for(const [x,z] of CONFLICTS[kind]){
+      if(!kept[x]||!kept[z]) continue;
+      const over=kept[x].filter(i=>syOf(i)===y&&kept[z].includes(i)&&conflicts(kind,x,z,i));
+      if(!over.length) continue;
+      const id=`${y}|${x}|${z}`, user=t.keep?.[id];
+      const keep=user===x||user===z?user:choose(id,x,z);
+      const lose=keep===x?z:x, len=kept[lose].length;
+      kept[lose]=kept[lose].filter(i=>!over.includes(i));
+      dups.push({id,y,x,z,keep,lose,n:over.length,amt:val(lose,len)-val(lose,kept[lose].length)});
+    }
+    return {kept,dups,total:finalize(kind,kept).total};
+  };
+  const order=ITEMS[kind].map(i=>i.k), first=(id,x,z)=>order.indexOf(x)<order.indexOf(z)?x:z;
+  let best=null;
+  for(const start of [first,(id,x,z)=>x,(id,x,z)=>z]){
+    const pick={}; let cur=resolve((id,x,z)=>pick[id]??=start(id,x,z)), better=true;
+    while(better){ better=false;
+      for(const d of cur.dups){
+        if(t.keep?.[d.id]) continue;
+        const was=pick[d.id]; pick[d.id]=d.lose;
+        const next=resolve((id,x,z)=>pick[id]??=start(id,x,z));
+        if(next.total>cur.total){ cur=next; better=true; break; }
+        pick[d.id]=was;
+      }
+    }
+    if(!best||cur.total>best.total) best=cur;
+  }
+  const {kept,dups}=best;
+  const S0=raw(kind,entered), Sv=raw(kind,valid), F=finalize(kind,kept);
+  const claimedCells={}; for(const it of ITEMS[kind]) for(const i of entered[it.k]||[]){
+    const y=syOf(i); (claimedCells[it.k]??={})[y]= it.t==='m'?(claimedCells[it.k][y]||0)+it.v:it.v; }
+  const cells={}, name=k=>itemOf(kind,k).n;
+  const delta=(a,b,k,y)=>(a[k]?.[y]||0)-(b[k]?.[y]||0);
+  const capAmt={}, yearsOf=(k,f)=>Object.keys(claimedCells[k]).filter(y=>f(`${k}|${y}`,+y)).join('·');
+  for(const k in claimedCells){
+    for(const y in claimedCells[k]){
+      const key=`${k}|${y}`, cell=cells[key]={claimed:claimedCells[k][y],final:F.final[k]?.[y]||0,flags:new Set(),months:entered[k].filter(i=>syOf(i)===+y).length};
+      const jd=delta(F.raw,F.jeondam,k,y), an=delta(F.jeondam,F.annual,k,y), cap=delta(F.annual,F.final,k,y);
+      if(why[key]){ cell.flags.add('period'); cell.period=why[key]; }
+      if(itemOf(kind,k).t==='y'&&cell.months<6&&!cell.final) cell.flags.add('short');
+      if(dups.some(d=>d.lose===k&&d.y===+y)) cell.flags.add('dup');
+      if(jd>0||cap>0){ cell.flags.add('cap'); capAmt[k]=(capAmt[k]||0)+jd+cap; }
+      if(an>0){ cell.flags.add('cap'); (capAmt['y'+y]??={amt:0,ks:[]}); capAmt['y'+y].amt+=an; capAmt['y'+y].ks.push(`${name(k)} ${(an/10).toFixed(1)}점`); }
+    }
+    const claimed=sum(claimedCells[k]), short=claimed-sum(S0[k]||{}), period=sum(S0[k]||{})-sum(Sv[k]||{});
+    if(short>0) add({type:'short',tag:'6개월 미만',k,amt:short,title:`${name(k)} · ${yearsOf(k,key=>cells[key].months<6)}학년도`,msg:'연 단위 가산점은 만 6개월 이상이어야 1년으로 인정합니다.'});
+    if(period>0) add({type:'period',tag:'인정 기간 아님',k,amt:period,title:`${name(k)} · ${yearsOf(k,key=>why[key])}학년도`,msg:[...new Set(Object.keys(claimedCells[k]).map(y=>why[`${k}|${y}`]).filter(Boolean))].join(', ')+'.'});
+  }
+  for(const d of dups) add({type:'dup',tag:'중복',id:d.id,x:d.x,z:d.z,keep:d.keep,y:d.y,amt:d.amt,
+    title:`${name(d.x)} ↔ ${name(d.z)} · ${d.y}학년도`,msg:`${d.n}개월이 겹칩니다. 하나만 인정되며, 지금은 ‘${name(d.keep)}’ 쪽을 인정했습니다.`});
+  for(const key in capAmt){
+    if(key[0]==='y'&&/^y\d/.test(key)){ const y=+key.slice(1);
+      add({type:'cap',tag:'연 2점 초과',y,amt:capAmt[key].amt,title:`담임 + 보직·학폭 · ${y}학년도`,msg:`한 해 합계는 2점까지입니다. 줄인 항목: ${capAmt[key].ks.join(', ')}.`}); }
+    else add({type:'cap',tag:'상한 초과',k:key,amt:capAmt[key],title:name(key),msg:capText(kind,key)});
+  }
+
+  const lines=[]; let singleClaim=0;
+  const single=(list,chosen,dates,label,clause,tagMsg,dated)=>{
+    const picked=list.filter(o=>chosen.includes(o[0])); if(!picked.length) return;
+    singleClaim+=picked.reduce((a,o)=>a+o[2],0);
+    const ok=[];
+    for(const o of picked){
+      const d=dated&&parseDate(dates?.[o[0]]);
+      if(d&&s!==null&&(ym(d.y,d.m)<s||ym(d.y,d.m)>END)){ add({type:'period',tag:'인정 기간 아님',amt:o[2],title:`${label} ${o[1]} (${fmtDate(dates[o[0]])})`,msg:'현임교 근무기간에 받은 것만 인정합니다.'}); continue; }
+      ok.push(o);
+    }
+    if(!ok.length) return;
+    const best=ok.reduce((a,o)=>o[2]>a[2]?o:a);
+    for(const o of ok) if(o!==best) add({type:'dup',tag:'중복',amt:o[2],title:`${label}: ${o[1]}`,msg:`${tagMsg} ‘${best[1]}’(${best[2]/10}점)만 인정합니다.`});
+    lines.push({key:label==='표창'?'award':label==='소년체전'?'sport':'pref',pref:label==='전보우대'?best[0]:undefined,c:clause,n:`${label} ${best[1]}`,p:best[2],period:dated?fmtDate(dates?.[best[0]]):''});
+  };
+  single(AWARD,t.awards,t.awardDates,'표창','1)','표창은 최상위 1종만 적용됩니다.',true);
+  if(kind==='elem') single(SPORT,t.sports,t.sportDates,'소년체전','2)','소년체전은 최상위 1종만 적용됩니다.',true);
+  single(PREF[kind],t.prefs,null,'전보우대',kind==='elem'?'5)':'4)','전보우대는 중복 적용 금지입니다.',false);
+  for(const [on,key,n,c] of [[t.newschool,'newschool','신설교 개교업무 추진위원',kind==='elem'?'18)':'13)'],[t.active,'active','적극행정 우수공무원',kind==='elem'?'19)':'14)']])
+    if(on){ lines.push({key,c,n,p:10,period:''}); singleClaim+=10; }
+  for(const it of ITEMS[kind]) if(kept[it.k]?.length)
+    lines.push({key:it.k,c:it.c,n:it.n,p:sum(F.final[it.k]||{}),period:ranges(kept[it.k]),months:kept[it.k]});
+
+  // 사람이 확인해야 하는 것 (점수는 안 뺌)
+  const checks=[], has=k=>kept[k]?.length, both=(a,b)=>(kept[a]||[]).some(i=>(kept[b]||[]).includes(i));
+  if(has('bojik')) checks.push('보직교사: 승진가산점(보직)을 받은 경력은 빼야 합니다.');
+  if(has('research')) checks.push('연구학교: 승진가산점을 받은 경력은 빼야 합니다.');
+  if(has('afterWork')||has('welfare')) checks.push('방과후·교육복지 업무담당은 교당 인원 제한이 있습니다.');
+  if(has('violence')) checks.push('학폭 담당은 교당 1명(36학급 이상 2명, 2024.3.1.부터)입니다.');
+  if(both('g6','g1')) checks.push('6학년 담임과 1학년 담임이 같은 달에 있습니다.');
+  if(both('g6','jeondam')||both('g1','jeondam')) checks.push('담임과 교과전담이 같은 달에 있습니다.');
+  if(real===null) checks.push('현임교 발령일이 없어 급지점과 발령 전 경력을 확인하지 못했습니다.');
+  else if(!t.grade) checks.push('급지를 골라야 급지점이 계산됩니다.');
+  else if('다라'.includes(t.grade)&&yrs>=4) checks.push(`${t.grade}급지 4년 이상은 기준표에 없어 3년 점수를 적용했습니다.`);
+
+  const bonus=lines.reduce((a,l)=>a+l.p,0), claimed=singleClaim+Object.values(claimedCells).reduce((a,v)=>a+sum(v),0);
+  return {grade,workMonths,yrs,lines,cells,issues,checks,bonus:bonus/10,claimed:claimed/10,total:(grade*10+bonus)/10};
+}
+function capText(kind,k){
+  if(k==='g6'||k==='g1') return '6학년과 1학년 담임을 합쳐 3점까지입니다.';
+  if(k==='jeondam') return '2022~2024년 교과전담은 2점, 전체는 3점까지입니다.';
+  if(AFTER.includes(k)) return '방과후·돌봄은 합쳐 3점까지입니다.';
+  return '이 항목은 3점까지입니다.';
+}
+const $=s=>document.querySelector(s), KEY='jeonbo2027';
+const blank=()=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:'',school:'',kind:'elem',office:'서부',move:'관내',start:'',credit:'',excl:0,grade:'',roving:false,awards:[],awardDates:{},sports:[],sportDates:{},prefs:[],newschool:false,active:false,months:{},keep:{},neis:''});
+const sample=()=>{ const sy=y=>Array.from({length:12},(_,i)=>ym(y,3)+i);
+  return {...blank(),name:'예시교사',school:'○○초',start:'2023-03-01',grade:'나',prefs:['senior','child2'],awards:['supt'],awardDates:{supt:'2025-05-15'},
+    months:{g6:[...sy(2025),...sy(2026)],bojik:sy(2025),violence:sy(2025),jeondam:[...sy(2023),...sy(2024)],research:sy(2024).slice(0,5)},sample:true}; };
+// 저장·불러오기 자료 정리 (이전 버전 형식도 변환)
+function clean(d){
+  const t={...blank()}; if(!d||typeof d!=='object') return t;
+  for(const k of ['id','name','school','start','credit','neis']) if(typeof d[k]==='string') t[k]=d[k].slice(0,60);
+  t.id=t.id.replace(/\W/g,'')||blank().id;
+  if(d.kind==='spec') t.kind='spec'; if(d.move==='청간') t.move='청간';
+  if(['서부','남부','북부','동래','해운대'].includes(d.office)) t.office=d.office;
+  if(['가','나','다','라'].includes(d.grade)) t.grade=d.grade;
+  t.excl=Math.max(0,+d.excl||0); for(const k of ['roving','newschool','active','sample']) t[k]=!!d[k];
+  const pick=(a,l)=>(Array.isArray(a)?a:[]).filter(x=>l.some(o=>o[0]===x));
+  t.prefs=pick(d.prefs??[d.pref],PREF.elem); t.awards=pick(d.awards??[d.award?.type],AWARD); t.sports=pick(d.sports??[d.sport?.type],SPORT);
+  const dates=(o,old)=>{const r={}; for(const [k,v] of Object.entries(o||(old?.type?{[old.type]:old.date}:{}))) if(parseDate(v)) r[k]=v; return r;};
+  t.awardDates=dates(d.awardDates,d.award); t.sportDates=dates(d.sportDates,d.sport);
+  for(const [k,v] of Object.entries(d.months||{})) if(ITEMS.elem.concat(ITEMS.spec).some(i=>i.k===k)&&Array.isArray(v)) t.months[k]=v.filter(Number.isInteger);
+  for(const [k,v] of Object.entries(d.keep||{})) if(typeof v==='string') t.keep[k]=v;
+  return t;
+}
+let list=[], cur, showAll=false, earlier=0;
+function load(){ try{ const d=JSON.parse(localStorage.getItem(KEY)||'null'); if(d){ list=(d.list||[]).map(clean); cur=clean(d.cur); } }catch(e){} cur??=sample(); }
+function persist(){ try{ localStorage.setItem(KEY,JSON.stringify({list,cur})); }catch(e){} }
+function toast(m){ const el=$('#toast'); el.textContent=m; el.classList.add('on'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove('on'),2800); }
+const n1=v=>(Math.round(v*10)/10).toFixed(1);
+const touch=()=>{ cur.sample=false; };
+
+const SEG={grade:[['가','가'],['나','나'],['다','다'],['라','라']],kind:[['elem','초등'],['spec','특수']],move:[['관내','관내'],['청간','청간']],office:['서부','남부','북부','동래','해운대'].map(x=>[x,x])};
+const COMMON_ROWS={elem:['g6','g1','bojik','violence','jeondam','research','afterWork','welfare'],spec:['spClass','overcrowd','g6','g1','bojik','violence','research','afterWork']};
+const sorted=k=>[...new Set(cur.months[k]||[])].sort((a,b)=>a-b);
+function setMonths(k,y,ms){ const rest=(cur.months[k]||[]).filter(i=>syOf(i)!==y), all=[...rest,...ms]; if(all.length) cur.months[k]=all; else delete cur.months[k]; touch(); }
+const full=y=>Array.from({length:12},(_,i)=>ym(y,3)+i);
+function cycle(k,y){
+  const ms=sorted(k).filter(i=>syOf(i)===y), f=full(y), is=a=>a.length===ms.length&&a.every((v,i)=>v===ms[i]);
+  setMonths(k,y,!ms.length?f:is(f)?f.slice(0,6):is(f.slice(0,6))?f.slice(6):[]);
+}
+function shownYears(){
+  const s=creditStart(cur); let first=(s===null?2023:Math.min(2026,syOf(s)))-earlier;
+  const used=Object.values(cur.months).flat().map(syOf); if(used.length) first=Math.min(first,...used);
+  first=Math.max(2005,first); return Array.from({length:2027-first},(_,i)=>first+i);
+}
+function renderYears(r){
+  const ys=shownYears(), items=ITEMS[cur.kind];
+  const base=COMMON_ROWS[cur.kind], rows=showAll?items.map(i=>i.k):[...base,...items.map(i=>i.k).filter(k=>!base.includes(k)&&cur.months[k]?.length)];
+  let h='<thead><tr><th class="item"></th>'+ys.map(y=>`<th>${y}학년도</th>`).join('')+'</tr></thead><tbody>';
+  for(const k of rows){
+    const it=itemOf(cur.kind,k);
+    h+=`<tr><th class="item" scope="row">${it.n}<small>${it.t==='m'?'월 '+it.v/10:'1년 '+it.v/10}점${it.cap?' · 최대 '+it.cap/10:''}</small></th>`;
+    for(const y of ys){
+      const ms=sorted(k).filter(i=>syOf(i)===y), c=r.cells[`${k}|${y}`], f=full(y);
+      let cls='cell', body='<b>＋</b>', tip=it.n+' '+y+'학년도';
+      if(ms.length&&c){
+        const same=a=>a.length===ms.length&&a.every((v,i)=>v===ms[i]);
+        const period=same(f)?'1년':same(f.slice(0,6))?'1학기':same(f.slice(6))?'2학기':ms.length+'개월';
+        const flag=['period','dup','short','cap'].find(x=>c.flags.has(x))||'';
+        cls+=' on '+(c.final<c.claimed?flag:'');
+        const label=c.final<c.claimed?{period:'기간 아님',dup:'중복',short:'6개월 미만',cap:'초과'}[flag]||'조정':'';
+        body=`<b>${c.final<c.claimed?`<s>${n1(c.claimed/10)}</s>`:''}${n1(c.final/10)}</b><span>${period}${label?' · '+label:''}</span>`;
+        if(c.period) tip+=' : '+c.period;
+      } else if(f.every(i=>itemValid(cur,k,i))){ cls+=' na'; body='<span>해당 없음</span>'; tip+=' : '+itemValid(cur,k,f[11]); }
+      h+=`<td><div class="${cls}"><button type="button" class="main" id="c-${k}-${y}" data-k="${k}" data-y="${y}" title="${tip}" aria-label="${tip}">${body}</button><button type="button" class="mon" data-mk="${k}" data-my="${y}" aria-label="${tip} 월 선택">월</button></div></td>`;
+    }
+    h+='</tr>';
+  }
+  const sc=$('#yearScroll'), x=sc.scrollLeft; $('#years').innerHTML=h+'</tbody>'; sc.scrollLeft=x;
+  $('#btnMore').textContent=showAll?'자주 쓰는 항목만 보기':'다른 항목도 보기';
+}
+function renderChips(r){
+  const won=key=>r.lines.find(l=>l.key===key);
+  const group=(box,list,sel,key,dates)=>{
+    $(box).innerHTML=list.map(([k,label,p])=>{
+      const on=cur[sel].includes(k), w=won(key), out=on&&(!w||!(key==='pref'?w.pref===k:w.n.endsWith(' '+label)));
+      return `<span class="chipwrap"><button type="button" class="chip${out?' out':''}" id="${sel}-${k}" data-sel="${sel}" data-v="${k}" aria-pressed="${on}">${label}<b>${p/10}점</b></button>${on&&dates?`<input type="date" id="${dates}-${k}" data-date="${dates}" data-v="${k}" value="${esc(cur[dates][k]||'')}" aria-label="${label} 날짜">`:''}</span>`;
+    }).join('');
+  };
+  group('#awards',AWARD,'awards','award','awardDates');
+  group('#sports',SPORT,'sports','sport','sportDates');
+  group('#prefs',PREF[cur.kind],'prefs','pref');
+  $('#others').innerHTML=[['newschool','신설교 개교업무 추진위원'],['active','적극행정 우수(전보가산점 선택)']].map(([k,l])=>`<button type="button" class="chip" id="o-${k}" data-flag="${k}" aria-pressed="${cur[k]}">${l}<b>1점</b></button>`).join('');
+}
+const dupName=k=>itemOf(cur.kind,k).n;
+function renderSide(r){
+  $('#issueCount').textContent=r.issues.length?r.issues.length+'건':'';
+  $('#issues').innerHTML=r.issues.length?r.issues.map(i=>`<div class="issue ${i.type==='cap'?'cap':''}"><div class="h"><span class="tag">${i.tag}</span>${i.amt?`<span class="amt">−${n1(i.amt/10)}점</span>`:''}</div><strong>${esc(i.title)}</strong><p>${esc(i.msg)}</p>${i.id?`<div class="pick">인정할 쪽<button type="button" data-keep="${i.id}" data-v="${i.x}" aria-pressed="${i.keep===i.x}">${dupName(i.x)}</button><button type="button" data-keep="${i.id}" data-v="${i.z}" aria-pressed="${i.keep===i.z}">${dupName(i.z)}</button></div>`:''}</div>`).join(''):'<div class="clean">중복·초과·기간 오류가 없습니다.</div>';
+  $('#checks').innerHTML=r.checks.map(c=>`<li>${esc(c)}</li>`).join('');
+  const rows=[];
+  for(const [key,c] of Object.entries(r.cells).sort()){ const [k,y]=key.split('|'); rows.push([`${dupName(k)} <small>${y}</small>`,c.claimed/10,c.final/10]); }
+  for(const l of r.lines) if(!l.months) rows.push([esc(l.n),l.p/10,l.p/10]);
+  for(const i of r.issues) if(!i.k&&!i.id&&i.y===undefined&&i.amt) rows.push([esc(i.title),i.amt/10,0]);
+  $('#fix').innerHTML='<tr><th>항목</th><th class="r">넣은 값</th><th class="r">넣을 값</th></tr>'+(rows.length?rows.map(([n,a,b])=>`<tr class="${a!==b?'chg':''}"><td>${n}</td><td class="r">${n1(a)}</td><td class="r">${n1(b)}</td></tr>`).join(''):'<tr><td colspan="3">아직 입력한 가산점이 없습니다.</td></tr>');
+  const v=parseFloat(cur.neis), d=Math.round((v-r.bonus)*10)/10;
+  $('#neisDiff').textContent=isNaN(v)?'':d===0?'인정 점수와 같습니다':d>0?`${n1(d)}점 더 들어가 있습니다`:`${n1(-d)}점 모자랍니다`;
+  $('#neisDiff').style.color=isNaN(v)?'':d===0?'var(--green)':'var(--red)';
+  $('#people').innerHTML=list.length?list.map((t,i)=>{const a=audit(t); return `<li class="${t.id===cur.id?'on':''}"><button type="button" class="open" data-open="${i}">${esc(t.name)}</button><span class="state${a.issues.length?' bad':''}">${a.issues.length?'수정 '+a.issues.length:'이상 없음'}</span><b>${n1(a.total)}</b><button type="button" data-del="${i}" aria-label="${esc(t.name)} 삭제">✕</button></li>`;}).join(''):'<li>저장한 사람이 없습니다.</li>';
+}
+function render(){
+  const r=audit(cur);
+  for(const el of document.querySelectorAll('[data-f]')){ const k=el.dataset.f; if(el.type==='checkbox') el.checked=!!cur[k]; else if(document.activeElement!==el) el.value=cur[k]; }
+  for(const box of document.querySelectorAll('[data-seg]')){ const k=box.dataset.seg; box.innerHTML=SEG[k].map(([v,l])=>`<button type="button" id="s-${k}-${v}" data-v="${v}" aria-pressed="${cur[k]===v}">${l}</button>`).join(''); }
+  $('#rovingRow').hidden=cur.kind!=='spec'; $('#sportRow').hidden=cur.kind==='spec'; $('#sampleNote').hidden=!cur.sample;
+  $('#vClaim').textContent=n1(r.claimed); $('#vBonus').textContent=n1(r.bonus); $('#vTotal').textContent=n1(r.total);
+  $('#vGrade').textContent=`급지점 ${n1(r.grade)} + 가산점 = 사정점 (근평 제외)`;
+  $('#vStamp').textContent=r.issues.length?`수정 필요 ${r.issues.length}건`:'이상 없음'; $('#verdict').classList.toggle('bad',r.issues.length>0);
+  const focus=document.activeElement?.id;
+  renderYears(r); renderChips(r); renderSide(r);
+  if(focus&&document.activeElement?.id!==focus) document.getElementById(focus)?.focus({preventScroll:true});
+  $('#memo').hidden=true; persist();
+}
+function memo(){
+  const r=audit(cur), who=cur.name?cur.name+' 선생님':'선생님';
+  if(!r.issues.length) return `${who}, 전보내신서 가산점 검토 결과 이상이 없습니다. (가산점 ${n1(r.bonus)}점)`;
+  return `${who}, 전보내신서 가산점을 확인해 주세요.\n넣은 점수 ${n1(r.claimed)}점 → 인정 점수 ${n1(r.bonus)}점\n\n`+r.issues.map((i,n)=>`${n+1}. [${i.tag}] ${i.title}${i.amt?` (−${n1(i.amt/10)}점)`:''}\n   ${i.msg}`).join('\n');
+}
+// 파일 저장: 게시된 웹앱에서는 downloads 기능, 파일로 열면 일반 다운로드
+let saver=null; if(window.claude?.use) window.claude.use('downloads').then(d=>saver=d).catch(()=>{});
+async function save(filename,data){
+  if(saver){ try{ await saver.save({filename,data}); toast('저장했습니다.'); }catch(e){ if(e?.code!=='declined') toast('이 화면에서는 저장할 수 없습니다. 잠시 뒤 다시 눌러 주세요.'); } return; }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([data])); a.download=filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function keepCurrent(){
+  if(!cur.name.trim()||cur.sample) return false;
+  const c=JSON.parse(JSON.stringify(cur)), i=list.findIndex(t=>t.id===c.id); if(i>=0) list[i]=c; else list.push(c); return true;
+}
+function arm(btn,label,fn){ // 두 번 눌러 확인
+  if(btn.dataset.armed){ delete btn.dataset.armed; btn.textContent=btn.dataset.label; fn(); return; }
+  btn.dataset.armed=1; btn.dataset.label=btn.textContent; btn.textContent=label;
+  setTimeout(()=>{ if(btn.dataset.armed){ delete btn.dataset.armed; btn.textContent=btn.dataset.label; } },3000);
+}
+function openMonths(k,y){
+  const draw=()=>{ const ms=cur.months[k]||[]; $('#dlgMonths').innerHTML=full(y).map(i=>`<button type="button" data-i="${i}" aria-pressed="${ms.includes(i)}">${mOf(i)}월</button>`).join(''); };
+  $('#dlgTitle').textContent=`${dupName(k)} · ${y}학년도`; draw();
+  $('#dlgMonths').onclick=e=>{ const b=e.target.closest('[data-i]'); if(!b) return; const i=+b.dataset.i, ms=sorted(k).filter(m=>syOf(m)===y);
+    setMonths(k,y,ms.includes(i)?ms.filter(m=>m!==i):[...ms,i]); render(); draw(); };
+  $('#monthDlg').showModal();
+}
+document.addEventListener('input',e=>{
+  const d=e.target.dataset;
+  if(d.f){ cur[d.f]=e.target.type==='checkbox'?e.target.checked:e.target.value; if(d.f!=='neis') touch(); render(); }
+  if(d.date){ cur[d.date][d.v]=e.target.value; touch(); render(); }
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b||b.closest('#monthDlg')&&b.id!=='dlgClose') return; const d=b.dataset;
+  if(b.closest('[data-seg]')){ cur[b.closest('[data-seg]').dataset.seg]=d.v; touch(); render(); }
+  else if(d.k){ cycle(d.k,+d.y); render(); }
+  else if(d.mk) openMonths(d.mk,+d.my);
+  else if(d.sel){ const a=cur[d.sel]; cur[d.sel]=a.includes(d.v)?a.filter(x=>x!==d.v):[...a,d.v]; touch(); render(); }
+  else if(d.flag){ cur[d.flag]=!cur[d.flag]; touch(); render(); }
+  else if(d.keep){ cur.keep[d.keep]=d.v; render(); }
+  else if(d.open!==undefined){ keepCurrent(); cur=clean(list[+d.open]); earlier=0; render(); scrollTo(0,0); }
+  else if(d.del!==undefined) arm(b,'지울까요?',()=>{ const [x]=list.splice(+d.del,1); if(x.id===cur.id) cur=blank(); render(); });
+  else if(b.id==='dlgClose') $('#monthDlg').close();
+  else if(b.id==='btnMore'){ showAll=!showAll; render(); }
+  else if(b.id==='btnEarlier'){ earlier++; render(); $('#yearScroll').scrollLeft=0; }
+  else if(b.id==='btnSample'){ keepCurrent(); cur=sample(); earlier=0; render(); }
+  else if(b.id==='btnNew'){ keepCurrent(); cur=blank(); earlier=0; render(); $('#name').focus(); }
+  else if(b.id==='btnSave'||b.id==='btnNext'){
+    if(cur.sample){ toast('예시는 저장하지 않습니다. ‘새로 입력’을 눌러 주세요.'); return; }
+    if(!keepCurrent()){ toast('성명을 먼저 입력하세요.'); $('#name').focus(); return; }
+    toast(cur.name+' 저장했습니다.');
+    if(b.id==='btnNext'){ cur={...blank(),school:cur.school,office:cur.office}; earlier=0; scrollTo(0,0); }
+    render(); if(b.id==='btnNext') $('#name').focus();
+  }
+  else if(b.id==='btnExcel'){ keepCurrent(); if(!list.length){ toast('성명을 입력해 저장한 사람이 있어야 합니다.'); return; } render(); save('전보가산점_점검결과.xlsx',buildXlsx(list)); }
+  else if(b.id==='btnBackup'){ keepCurrent(); render(); save('전보가산점_백업.json',JSON.stringify(list)); }
+  else if(b.id==='btnWipe') arm(b,'한 번 더 누르면 지웁니다',()=>{ list=[]; cur=blank(); render(); });
+  else if(b.id==='btnCopy'){
+    const text=memo(), show=()=>{ const m=$('#memo'); m.value=text; m.hidden=false; m.select(); };
+    (navigator.clipboard?.writeText(text)??Promise.reject()).then(()=>{ show(); toast('안내문을 복사했습니다.'); },()=>{ show(); toast('아래 글을 직접 복사하세요.'); });
+  }
+});
+$('#restore').onchange=async e=>{
+  try{ const d=JSON.parse(await e.target.files[0].text()); if(!Array.isArray(d)) throw 0;
+    for(const t of d.map(clean)){ if(!t.name) continue; const i=list.findIndex(p=>p.id===t.id); if(i>=0) list[i]=t; else list.push(t); }
+    render(); toast('불러왔습니다.');
+  }catch(err){ toast('백업 파일을 읽을 수 없습니다.'); }
+  e.target.value='';
+};
+load(); render();
+
+</script></body></html>
